@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>喜茶标签生成器（最终定稿版）</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: "Helvetica Neue", Arial, sans-serif;
+            font-weight: normal !important;
+        }
+        body {
+            padding: 20px;
+            background: #f8f8f8;
+        }
+        /* 版本切换+编辑面板 */
+        .control-panel {
+            max-width: 700px;
+            margin: 0 auto 15px;
+            padding: 15px;
+            background: #fff;
+            border-radius: 6px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+        }
+        .version-switch {
+            margin-bottom: 15px;
+            text-align: center;
+        }
+        .version-switch label {
+            margin: 0 8px;
+            font-size: 13px;
+            color: #333;
+            cursor: pointer;
+        }
+        .version-switch input:checked + span {
+            color: #ff3e3e;
+            font-weight: 500 !important;
+        }
+        .form-row {
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .form-row label {
+            width: 90px;
+            font-size: 13px;
+            color: #333;
+        }
+        .form-row input, .form-row select, .form-row textarea {
+            flex: 1;
+            padding: 7px;
+            border: 1px solid #eee;
+            border-radius: 3px;
+            font-size: 13px;
+            outline: none;
+        }
+        .form-row textarea {
+            height: 60px;
+            resize: none;
+        }
+        .form-row .platform-select {
+            width: 180px;
+        }
+        .form-row .pattern-input {
+            width: 220px;
+        }
+        .btn-update {
+            width: 100%;
+            padding: 9px;
+            background: #ff3e3e;
+            color: #fff;
+            border: none;
+            border-radius: 3px;
+            cursor: pointer;
+            font-size: 13px;
+            margin-top: 5px;
+        }
+        /* 标签容器（放大版） */
+        .tag-container {
+            width: 5.5cm;
+            height: 9.5cm;
+            background: #fff;
+            padding: 0.5cm 0.4cm;
+            position: relative;
+            margin: 0 auto;
+            overflow: hidden;
+        }
+        /* 顶部会员标识：保持紧凑，不影响饮品/规格位置 */
+        .top-label {
+            font-size: 9px;
+            color: #000;
+            margin-bottom: 0.15cm;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            line-height: 1;
+        }
+        .top-label .prefix {
+            background: #fff;
+            color: #000;
+            border: 1px solid #000;
+            padding: 0 3px;
+        }
+        /* 外卖平台标识（仅外卖版显示） */
+        .platform-tag {
+            position: absolute;
+            top: 0.5cm;
+            right: 0.4cm;
+            font-size: 8px;
+            color: #fff;
+            background: #ff3e3e;
+            padding: 1px 4px;
+            border-radius: 2px;
+            display: none;
+        }
+        /* 取餐码：保持紧凑布局 */
+        .pickup-code {
+            font-size: 45px;
+            color: #000;
+            margin-bottom: 0cm;
+            line-height: 1.05;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        /* 饮品名称：保持已优化的上移位置 */
+        .drink-name {
+            font-size: 20px;
+            color: #000;
+            margin-bottom: 0cm;
+            line-height: 1.1;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        /* 规格信息：继续压缩底部间距，释放下移空间 */
+        .specs {
+            font-size: 13px;
+            color: #333;
+            line-height: 1.3;
+            margin-bottom: 1.5cm; /* 再压缩0.05cm，适配中间区域下移 */
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        /* 自定义图案区（仅自定义版显示） */
+        .custom-pattern {
+            width: 100%;
+            height: 2cm;
+            margin-bottom: 0.6cm;
+            background-size: contain;
+            background-repeat: no-repeat;
+            background-position: center;
+            display: none;
+        }
+        /* 中间区域（咖啡因+二维码）：核心下移调整 */
+        .middle-area {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-top: 1.45cm; /* 从1.4cm增至1.45cm，下移0.05cm */
+            margin-bottom: 0.15cm; /* 保持与底部信息安全间距 */
+        }
+        .caffeine-info {
+            font-size: 10px;
+            color: #444;
+            line-height: 1.25;
+            width: 60%;
+        }
+        /* 咖啡因标签：保持600权重加粗 */
+        .caffeine-label {
+            font-weight: 600 !important;
+            color: #000;
+        }
+        /* 二维码：随中间区域同步下移，无需单独调整 */
+        .qr-code {
+            width: 1.8cm;
+            height: 1.8cm;
+            background: url('https://api.qrserver.com/v1/create-qr-code/?size=120x120&margin=1&data=HEYTEA_PICKUP_6191') center/contain no-repeat;
+        }
+        /* 底部信息：位置完全固定，不做任何调整 */
+        .bottom-info {
+            font-size: 11px;
+            color: #333;
+            line-height: 1.35;
+            margin-bottom: 0.2cm; /* 保持与提示语安全间距 */
+            margin-top: 1.0cm; /* 完全不变，锁定底部信息位置 */
+        }
+        /* 底部提示语：固定底部位置，不移动 */
+        .footer {
+            position: absolute;
+            bottom: 0.4cm;
+            left: 0.4cm;
+            font-size: 9px;
+            color: #666;
+        }
+        /* 自定义图案版适配：同步调整，避免拥挤 */
+        .customPatternVersion:checked ~ #patternRow + .form-row ~ .form-row ~ .form-row ~ .form-row ~ .form-row ~ .btn-update + .tag-container .middle-area {
+            margin-top: 1.4cm; /* 从1.35cm增至1.4cm，同步下移适配 */
+        }
+    </style>
+</head>
+<body>
+    <!-- 控制面板：版本切换+信息编辑 -->
+    <div class="control-panel">
+        <div class="version-switch">
+            <input type="radio" name="version" id="normalVersion" checked>
+            <label for="normalVersion"><span>正常版</span></label>
+            
+            <input type="radio" name="version" id="takeawayVersion">
+            <label for="takeawayVersion"><span>外卖版</span></label>
+            
+            <input type="radio" name="version" id="customPatternVersion">
+            <label for="customPatternVersion"><span>自定义图案版</span></label>
+        </div>
+
+        <!-- 外卖平台选择（默认隐藏） -->
+        <div class="form-row" id="platformRow" style="display: none;">
+            <label>外卖平台</label>
+            <select id="takeawayPlatform" class="platform-select">
+                <option value="饿了么">饿了么</option>
+                <option value="淘宝闪送">淘宝闪送</option>
+                <option value="美团">美团</option>
+                <option value="京东">京东</option>
+                <option value="顺丰同城配送">顺丰同城配送</option>
+            </select>
+        </div>
+
+        <!-- 自定义图案输入（默认隐藏） -->
+        <div class="form-row" id="patternRow" style="display: none;">
+            <label>自定义图案</label>
+            <input type="text" id="customPatternUrl" class="pattern-input" placeholder="输入图片URL" value="https://picsum.photos/400/200">
+        </div>
+
+        <div class="form-row">
+            <label>会员标识</label>
+            <input type="text" id="topPrefix" value="进阶贵宾">
+            <input type="text" id="topSuffix" value="Hey，茶茶_7238">
+        </div>
+        <div class="form-row">
+            <label>取餐码</label>
+            <input type="text" id="pickupCode" maxlength="4" value="6191" oninput="this.value=this.value.replace(/[^0-9]/g,'')">
+        </div>
+        <div class="form-row">
+            <label>饮品名称</label>
+            <input type="text" id="drinkName" value="咸酪厚抹">
+        </div>
+        <div class="form-row">
+            <label>规格</label>
+            <input type="text" id="specs" value="冰、少甜、换浓抹云顶.[保温袋]">
+        </div>
+        <div class="form-row">
+            <label>咖啡因信息</label>
+            <textarea id="caffeineInfo">咖啡因：黄灯
+咖啡因含量100-150mg
+茶多酚≈1235mg/杯
+· 基于推荐冰，不易
+外加糖 标准出品体验</textarea>
+        </div>
+        <div class="form-row">
+            <label>底部信息</label>
+            <input type="text" id="takeaway" value="外卖 1/1">
+            <input type="text" id="store" value="苏州泉屋百货店">
+            <input type="text" id="time" value="11.19 11:54">
+        </div>
+        <div class="form-row">
+            <label>底部提示语</label>
+            <input type="text" id="footerTips" value="建议尽快享用，风味更佳">
+        </div>
+        <button class="btn-update" onclick="updateTag()">更新标签</button>
+    </div>
+
+    <!-- 标签预览（咖啡因+二维码持续下移版） -->
+    <div class="tag-container">
+        <div class="top-label">
+            <span class="prefix" id="tagTopPrefix">进阶贵宾</span>
+            <span id="tagTopSuffix">Hey，茶茶_7238</span>
+        </div>
+        <div class="platform-tag" id="tagPlatform">饿了么</div> <!-- 外卖平台标识 -->
+        <div class="pickup-code" id="tagPickupCode">6191</div>
+        <div class="drink-name" id="tagDrinkName">咸酪厚抹</div>
+        <div class="specs" id="tagSpecs">冰、少甜、换浓抹云顶.[保温袋]</div>
+        <div class="custom-pattern" id="tagCustomPattern"></div> <!-- 自定义图案区 -->
+        <div class="middle-area">
+            <div class="caffeine-info" id="tagCaffeineInfo">
+                <span class="caffeine-label">咖啡因：黄灯</span><br> <!-- 加粗效果不变 -->
+                咖啡因含量100-150mg<br>
+                茶多酚≈1235mg/杯<br>
+                · 基于推荐冰，不易<br>
+                外加糖 标准出品体验
+            </div>
+            <div class="qr-code" id="tagQrCode"></div> <!-- 随中间区域同步下移 -->
+        </div>
+        <div class="bottom-info" id="tagBottomInfo">
+            外卖 1/1<br>
+            苏州泉屋百货店<br>
+            11.19 11:54
+        </div>
+        <div class="footer">
+            <span id="tagFooterTips">建议尽快享用，风味更佳</span>
+        </div>
+    </div>
+
+    <script>
+        // 版本切换逻辑
+        document.querySelectorAll('input[name="version"]').forEach(radio => {
+            radio.addEventListener('change', function() {
+                const isTakeaway = document.getElementById('takeawayVersion').checked;
+                const isCustomPattern = document.getElementById('customPatternVersion').checked;
+                
+                // 显示/隐藏外卖平台选择
+                document.getElementById('platformRow').style.display = isTakeaway ? 'flex' : 'none';
+                // 显示/隐藏自定义图案输入
+                document.getElementById('patternRow').style.display = isCustomPattern ? 'flex' : 'none';
+                // 显示/隐藏标签上的平台标识
+                document.getElementById('tagPlatform').style.display = isTakeaway ? 'block' : 'none';
+                // 显示/隐藏标签上的自定义图案
+                document.getElementById('tagCustomPattern').style.display = isCustomPattern ? 'block' : 'none';
+                
+                // 更新标签
+                updateTag();
+            });
+        });
+
+        // 更新标签内容
+        function updateTag() {
+            const pickupCode = document.getElementById('pickupCode').value.padStart(4, '0');
+            const isTakeaway = document.getElementById('takeawayVersion').checked;
+            const isCustomPattern = document.getElementById('customPatternVersion').checked;
+            const platform = document.getElementById('takeawayPlatform').value;
+            const patternUrl = document.getElementById('customPatternUrl').value;
+            const caffeineInfo = document.getElementById('caffeineInfo').value.split('\n');
+
+            // 会员标识+顶部信息
+            document.getElementById('tagTopPrefix').innerText = document.getElementById('topPrefix').value;
+            document.getElementById('tagTopSuffix').innerText = document.getElementById('topSuffix').value;
+            // 外卖平台标识
+            document.getElementById('tagPlatform').innerText = platform;
+            // 取餐码
+            document.getElementById('tagPickupCode').innerText = pickupCode;
+            // 饮品名称
+            document.getElementById('tagDrinkName').innerText = document.getElementById('drinkName').value;
+            // 规格
+            document.getElementById('tagSpecs').innerText = document.getElementById('specs').value;
+            // 自定义图案
+            document.getElementById('tagCustomPattern').style.backgroundImage = isCustomPattern ? `url('${patternUrl}')` : 'none';
+            // 咖啡因信息（加粗效果不变）
+            let caffeineHtml = '';
+            caffeineInfo.forEach((line, index) => {
+                if (index === 0 && line.includes('：')) {
+                    caffeineHtml += `<span class="caffeine-label">${line}</span><br>`;
+                } else {
+                    caffeineHtml += `${line}<br>`;
+                }
+            });
+            document.getElementById('tagCaffeineInfo').innerHTML = caffeineHtml;
+            // 底部信息
+            document.getElementById('tagBottomInfo').innerHTML = 
+                `${document.getElementById('takeaway').value}<br>
+                ${document.getElementById('store').value}<br>
+                ${document.getElementById('time').value}`;
+            // 底部提示语
+            document.getElementById('tagFooterTips').innerText = document.getElementById('footerTips').value;
+            // 同步二维码（关联取餐码+平台）
+            const qrData = isTakeaway ? `HEYTEA_${platform}_PICKUP_${pickupCode}` : `HEYTEA_PICKUP_${pickupCode}`;
+            document.getElementById('tagQrCode').style.backgroundImage = `url('https://api.qrserver.com/v1/create-qr-code/?size=120x120&margin=1&data=${qrData}')`;
+        }
+
+        // 初始化标签
+        window.onload = updateTag;
+    </script>
+</body>
+</html>
